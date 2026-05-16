@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>RxDeliver — Live Dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #0b0f1a;
+    --surface: #131928;
+    --surface2: #1a2236;
+    --border: #1f2d45;
+    --accent: #00e5a0;
+    --accent2: #0088ff;
+    --warn: #ffb800;
+    --danger: #ff4560;
+    --muted: #4a5a78;
+    --text: #e8edf8;
+    --text2: #8899bb;
+    --font: 'Syne', sans-serif;
+    --mono: 'DM Mono', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: var(--font); min-height: 100vh; }
+
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 32px; border-bottom: 1px solid var(--border);
+    background: var(--surface); position: sticky; top: 0; z-index: 100;
+  }
+  .logo { font-size: 1.3rem; font-weight: 800; letter-spacing: -0.5px; }
+  .logo span { color: var(--accent); }
+  .header-right { display: flex; align-items: center; gap: 12px; }
+  .date-badge {
+    font-family: var(--mono); font-size: 0.75rem; color: var(--text2);
+    background: var(--surface2); padding: 6px 12px; border-radius: 6px;
+    border: 1px solid var(--border);
+  }
+  .live-dot {
+    display: flex; align-items: center; gap: 6px; font-family: var(--mono);
+    font-size: 0.72rem; color: var(--accent); background: rgba(0,229,160,0.08);
+    padding: 6px 12px; border-radius: 6px; border: 1px solid rgba(0,229,160,0.2);
+  }
+  .live-dot-circle { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.5s infinite; }
+  .btn-add {
+    background: var(--accent); color: #000; border: none; cursor: pointer;
+    font-family: var(--font); font-weight: 700; font-size: 0.85rem;
+    padding: 9px 18px; border-radius: 8px; transition: opacity 0.2s;
+  }
+  .btn-add:hover { opacity: 0.85; }
+
+  .main { display: flex; height: calc(100vh - 61px); }
+  .sidebar {
+    width: 220px; min-width: 220px; background: var(--surface);
+    border-right: 1px solid var(--border); padding: 24px 16px;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .sidebar-title { font-size: 0.65rem; letter-spacing: 2px; color: var(--muted); text-transform: uppercase; margin-bottom: 8px; padding-left: 8px; }
+  .nav-item {
+    display: flex; align-items: center; gap: 10px; padding: 9px 12px;
+    border-radius: 8px; cursor: pointer; font-size: 0.88rem; color: var(--text2);
+    transition: all 0.15s; border: none; background: none; width: 100%; text-align: left;
+    font-family: var(--font);
+  }
+  .nav-item:hover { background: var(--surface2); color: var(--text); }
+  .nav-item.active { background: var(--surface2); color: var(--accent); }
+  .nav-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .nav-count { margin-left: auto; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+
+  .content { flex: 1; overflow-y: auto; padding: 28px 32px; }
+
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 28px; }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 20px; position: relative; overflow: hidden;
+  }
+  .stat-card::before { content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; }
+  .stat-card.total::before { background: var(--accent2); }
+  .stat-card.pending::before { background: var(--warn); }
+  .stat-card.out::before { background: var(--accent); }
+  .stat-card.done::before { background: var(--accent); opacity: 0.5; }
+  .stat-label { font-size: 0.72rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .stat-value { font-size: 2.2rem; font-weight: 800; line-height: 1; }
+  .stat-card.total .stat-value { color: var(--accent2); }
+  .stat-card.pending .stat-value { color: var(--warn); }
+  .stat-card.out .stat-value { color: var(--accent); }
+  .stat-card.done .stat-value { color: var(--text2); }
+  .stat-sub { font-size: 0.75rem; color: var(--muted); margin-top: 6px; font-family: var(--mono); }
+
+  .toolbar { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+  .search-wrap { position: relative; flex: 1; max-width: 320px; }
+  .search-wrap input {
+    width: 100%; background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--mono); font-size: 0.82rem;
+    padding: 9px 12px 9px 36px; border-radius: 8px; outline: none; transition: border-color 0.2s;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 0.9rem; }
+  .filter-btn {
+    background: var(--surface); border: 1px solid var(--border); color: var(--text2);
+    font-family: var(--font); font-size: 0.8rem; padding: 8px 14px; border-radius: 8px;
+    cursor: pointer; transition: all 0.15s;
+  }
+  .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .toolbar-right { margin-left: auto; font-family: var(--mono); font-size: 0.75rem; color: var(--muted); }
+
+  .table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    text-align: left; padding: 13px 16px; font-size: 0.68rem; letter-spacing: 1.8px;
+    text-transform: uppercase; color: var(--muted); border-bottom: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  tbody tr { border-bottom: 1px solid var(--border); transition: background 0.12s; }
+  tbody tr:last-child { border-bottom: none; }
+  tbody tr:hover { background: var(--surface2); }
+  td { padding: 13px 16px; font-size: 0.85rem; }
+  .patient-name { font-weight: 600; }
+  .patient-phone { font-family: var(--mono); font-size: 0.75rem; color: var(--text2); margin-top: 2px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border-radius: 20px; font-size: 0.72rem; font-weight: 600;
+    font-family: var(--mono); white-space: nowrap;
+  }
+  .badge-dot { width: 6px; height: 6px; border-radius: 50%; }
+  .badge.pending { background: rgba(255,184,0,0.12); color: var(--warn); }
+  .badge.pending .badge-dot { background: var(--warn); }
+  .badge.out { background: rgba(0,229,160,0.12); color: var(--accent); }
+  .badge.out .badge-dot { background: var(--accent); animation: pulse 1.5s infinite; }
+  .badge.delivered { background: rgba(74,90,120,0.2); color: var(--muted); }
+  .badge.delivered .badge-dot { background: var(--muted); }
+  .badge.failed { background: rgba(255,69,96,0.12); color: var(--danger); }
+  .badge.failed .badge-dot { background: var(--danger); }
+
+  .label { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 4px; font-size: 0.68rem; font-weight: 600; font-family: var(--mono); gap: 4px; }
+  .label.urgent { background: rgba(255,69,96,0.15); color: var(--danger); }
+  .label.controlled { background: rgba(0,136,255,0.15); color: var(--accent2); }
+  .label.refrig { background: rgba(0,229,160,0.1); color: var(--accent); }
+  .label.regular { background: rgba(74,90,120,0.2); color: var(--muted); }
+
+  .act-btn {
+    background: none; border: 1px solid var(--border); color: var(--text2);
+    font-size: 0.75rem; padding: 5px 10px; border-radius: 6px; cursor: pointer;
+    font-family: var(--mono); transition: all 0.15s; margin-right: 4px;
+  }
+  .act-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .act-btn.wa { border-color: #25d366; color: #25d366; }
+  .act-btn.wa:hover { background: rgba(37,211,102,0.1); }
+  .act-btn.del { border-color: var(--danger); color: var(--danger); }
+  .act-btn.del:hover { background: rgba(255,69,96,0.1); }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 200;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s;
+  }
+  .modal-overlay.open { opacity: 1; pointer-events: all; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
+    width: 480px; max-width: 95vw; padding: 28px; max-height: 90vh; overflow-y: auto;
+    transform: translateY(20px); transition: transform 0.2s;
+  }
+  .modal-overlay.open .modal { transform: translateY(0); }
+  .modal-title { font-size: 1.1rem; font-weight: 800; margin-bottom: 20px; }
+  .form-group { margin-bottom: 16px; }
+  .form-label { font-size: 0.72rem; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; display: block; }
+  .form-input, .form-select, .form-textarea {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--mono); font-size: 0.85rem;
+    padding: 10px 12px; border-radius: 8px; outline: none; transition: border-color 0.2s;
+  }
+  .form-input:focus, .form-select:focus, .form-textarea:focus { border-color: var(--accent); }
+  .form-select option { background: var(--surface2); }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .modal-actions { display: flex; gap: 10px; margin-top: 20px; justify-content: flex-end; }
+  .btn-cancel {
+    background: none; border: 1px solid var(--border); color: var(--text2);
+    font-family: var(--font); font-size: 0.85rem; padding: 9px 18px;
+    border-radius: 8px; cursor: pointer;
+  }
+  .btn-save {
+    background: var(--accent); color: #000; border: none; cursor: pointer;
+    font-family: var(--font); font-weight: 700; font-size: 0.85rem;
+    padding: 9px 22px; border-radius: 8px;
+  }
+  .btn-save:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  .wa-msg { background: var(--surface2); border-radius: 10px; padding: 14px; font-family: var(--mono); font-size: 0.82rem; line-height: 1.6; color: var(--text); border: 1px solid var(--border); margin-bottom: 12px; white-space: pre-wrap; }
+  .copy-btn { background: #25d366; color: #fff; border: none; font-family: var(--font); font-weight: 700; font-size: 0.85rem; padding: 10px 20px; border-radius: 8px; cursor: pointer; width: 100%; }
+
+  /* LOADING */
+  .loading-bar {
+    position: fixed; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    z-index: 999; transform: scaleX(0); transform-origin: left;
+    transition: transform 0.3s; border-radius: 0 2px 2px 0;
+  }
+  .loading-bar.active { transform: scaleX(1); }
+
+  /* TOAST */
+  .toast {
+    position: fixed; bottom: 24px; right: 24px; background: var(--surface2);
+    border: 1px solid var(--border); border-radius: 10px; padding: 12px 18px;
+    font-size: 0.85rem; z-index: 500; transform: translateY(80px); opacity: 0;
+    transition: all 0.3s; max-width: 280px;
+  }
+  .toast.show { transform: translateY(0); opacity: 1; }
+  .toast.success { border-color: var(--accent); color: var(--accent); }
+  .toast.error { border-color: var(--danger); color: var(--danger); }
+
+  .empty { text-align: center; padding: 60px; color: var(--muted); }
+  .empty-icon { font-size: 3rem; margin-bottom: 12px; }
+
+  /* SETUP BANNER */
+  .setup-banner {
+    background: rgba(255,184,0,0.08); border: 1px solid rgba(255,184,0,0.3);
+    border-radius: 12px; padding: 16px 20px; margin-bottom: 20px;
+    font-size: 0.85rem; color: var(--warn); display: none;
+  }
+
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  @media (max-width: 900px) {
+    .stats { grid-template-columns: repeat(2,1fr); }
+    .sidebar { display: none; }
+    .content { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="loading-bar" id="loadingBar"></div>
+
+<header>
+  <div class="logo">Rx<span>Deliver</span></div>
+  <div class="header-right">
+    <div class="live-dot"><span class="live-dot-circle"></span> LIVE</div>
+    <div class="date-badge" id="dateBadge"></div>
+    <button class="btn-add" onclick="openModal()">+ Add Delivery</button>
+  </div>
+</header>
+
+<div class="main">
+  <aside class="sidebar">
+    <div class="sidebar-title">Filter by Status</div>
+    <button class="nav-item active" onclick="filterStatus('all', this)">
+      <span class="nav-dot" style="background:#4a5a78"></span> All Orders
+      <span class="nav-count" id="cnt-all">0</span>
+    </button>
+    <button class="nav-item" onclick="filterStatus('pending', this)">
+      <span class="nav-dot" style="background:#ffb800"></span> Pending
+      <span class="nav-count" id="cnt-pending">0</span>
+    </button>
+    <button class="nav-item" onclick="filterStatus('out', this)">
+      <span class="nav-dot" style="background:#00e5a0"></span> Out for Delivery
+      <span class="nav-count" id="cnt-out">0</span>
+    </button>
+    <button class="nav-item" onclick="filterStatus('delivered', this)">
+      <span class="nav-dot" style="background:#4a5a78"></span> Delivered
+      <span class="nav-count" id="cnt-delivered">0</span>
+    </button>
+    <button class="nav-item" onclick="filterStatus('failed', this)">
+      <span class="nav-dot" style="background:#ff4560"></span> Failed
+      <span class="nav-count" id="cnt-failed">0</span>
+    </button>
+    <div class="sidebar-title" style="margin-top:24px">Filter by Label</div>
+    <button class="nav-item" onclick="filterLabel('urgent', this)">
+      <span class="nav-dot" style="background:#ff4560"></span> Urgent
+    </button>
+    <button class="nav-item" onclick="filterLabel('controlled', this)">
+      <span class="nav-dot" style="background:#0088ff"></span> Controlled
+    </button>
+    <button class="nav-item" onclick="filterLabel('refrig', this)">
+      <span class="nav-dot" style="background:#00e5a0"></span> Refrigerated
+    </button>
+    <button class="nav-item" onclick="filterLabel('regular', this)">
+      <span class="nav-dot" style="background:#4a5a78"></span> Regular
+    </button>
+    <div style="margin-top:auto;padding-top:24px">
+      <button class="filter-btn" style="width:100%;text-align:center" onclick="loadDeliveries()">🔄 Refresh</button>
+    </div>
+  </aside>
+
+  <div class="content">
+    <div class="setup-banner" id="setupBanner">
+      ⚠️ Could not connect to database. Make sure you ran the SQL setup in Supabase and that your table is named <strong>deliveries</strong>.
+    </div>
+
+    <div class="stats">
+      <div class="stat-card total">
+        <div class="stat-label">Total Today</div>
+        <div class="stat-value" id="s-total">—</div>
+        <div class="stat-sub">deliveries scheduled</div>
+      </div>
+      <div class="stat-card pending">
+        <div class="stat-label">Pending</div>
+        <div class="stat-value" id="s-pending">—</div>
+        <div class="stat-sub">awaiting dispatch</div>
+      </div>
+      <div class="stat-card out">
+        <div class="stat-label">On the Way</div>
+        <div class="stat-value" id="s-out">—</div>
+        <div class="stat-sub">currently delivering</div>
+      </div>
+      <div class="stat-card done">
+        <div class="stat-label">Completed</div>
+        <div class="stat-value" id="s-done">—</div>
+        <div class="stat-sub">successfully delivered</div>
+      </div>
+    </div>
+
+    <div class="toolbar">
+      <div class="search-wrap">
+        <span class="search-icon">🔍</span>
+        <input type="text" placeholder="Search patient, address..." id="searchInput" oninput="renderTable()"/>
+      </div>
+      <button class="filter-btn" onclick="exportCSV()">⬇ Export CSV</button>
+      <div class="toolbar-right" id="tableCount"></div>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Patient</th>
+            <th>Address</th>
+            <th>Time Window</th>
+            <th>Label</th>
+            <th>Status</th>
+            <th>Driver</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+      <div class="empty" id="emptyState" style="display:none">
+        <div class="empty-icon">📦</div>
+        <div>No deliveries found</div>
+        <div style="font-size:0.8rem;margin-top:6px">Add your first delivery above</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ADD/EDIT MODAL -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <div class="modal-title" id="modalTitle">Add New Delivery</div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Patient Name</label>
+        <input class="form-input" id="f-name" placeholder="Full name"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Phone (WhatsApp)</label>
+        <input class="form-input" id="f-phone" placeholder="+20 xxx xxx xxxx"/>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Delivery Address</label>
+      <input class="form-input" id="f-address" placeholder="Street, building, apt..."/>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Time Window</label>
+        <input class="form-input" id="f-time" placeholder="e.g. 10:00 – 12:00"/>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Driver</label>
+        <input class="form-input" id="f-driver" placeholder="Driver name"/>
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label class="form-label">Label</label>
+        <select class="form-select" id="f-label">
+          <option value="regular">Regular</option>
+          <option value="urgent">Urgent</option>
+          <option value="controlled">Controlled Substance</option>
+          <option value="refrig">Refrigerated</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Status</label>
+        <select class="form-select" id="f-status">
+          <option value="pending">Pending</option>
+          <option value="out">Out for Delivery</option>
+          <option value="delivered">Delivered</option>
+          <option value="failed">Failed</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label">Notes</label>
+      <textarea class="form-textarea" id="f-notes" rows="2" placeholder="Gate code, access info, special instructions..."></textarea>
+    </div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal()">Cancel</button>
+      <button class="btn-save" id="saveBtn" onclick="saveDelivery()">Save Delivery</button>
+    </div>
+  </div>
+</div>
+
+<!-- WHATSAPP MODAL -->
+<div class="modal-overlay" id="waOverlay">
+  <div class="modal" style="max-width:400px">
+    <div class="modal-title">📱 WhatsApp Message</div>
+    <div style="font-size:0.8rem;color:var(--muted);margin-bottom:14px" id="waPatientName"></div>
+    <div class="wa-msg" id="waMessage"></div>
+    <button class="copy-btn" onclick="copyWA()">Copy & Open WhatsApp</button>
+    <div style="margin-top:10px">
+      <button class="btn-cancel" style="width:100%" onclick="closeWA()">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ── SUPABASE CONFIG ──────────────────────────────────────────────
+const SUPABASE_URL = 'https://aupfkbxjirlgbtqvotrs.supabase.co';
+const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImF1cGZrYnhqaXJsZ2J0cXZvdHJzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg4NTcxMzksImV4cCI6MjA5NDQzMzEzOX0.NU-qJo6Fpe1eYbgFH1uHHwdEsCQEHFeN9TR_jnmnYM0';
+const HEADERS = { 'Content-Type': 'application/json', 'apikey': SUPABASE_KEY, 'Authorization': 'Bearer ' + SUPABASE_KEY };
+// ────────────────────────────────────────────────────────────────
+
+let deliveries = [];
+let editId = null;
+let currentStatusFilter = 'all';
+let currentLabelFilter = null;
+
+// Set date
+document.getElementById('dateBadge').textContent = new Date().toLocaleDateString('en-GB', { weekday:'short', day:'numeric', month:'short', year:'numeric' });
+
+// ── API HELPERS ──────────────────────────────────────────────────
+function loading(on) {
+  document.getElementById('loadingBar').classList.toggle('active', on);
+}
+
+function showToast(msg, type='success') {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.className = 'toast show ' + type;
+  setTimeout(() => t.className = 'toast', 3000);
+}
+
+async function apiGet() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/deliveries?select=*&order=created_at.asc`, { headers: HEADERS });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function apiInsert(data) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/deliveries`, {
+    method: 'POST',
+    headers: { ...HEADERS, 'Prefer': 'return=representation' },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function apiUpdate(id, data) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/deliveries?id=eq.${id}`, {
+    method: 'PATCH',
+    headers: { ...HEADERS, 'Prefer': 'return=representation' },
+    body: JSON.stringify(data)
+  });
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+async function apiDelete(id) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/deliveries?id=eq.${id}`, {
+    method: 'DELETE', headers: HEADERS
+  });
+  if (!res.ok) throw new Error(await res.text());
+}
+// ────────────────────────────────────────────────────────────────
+
+async function loadDeliveries() {
+  loading(true);
+  try {
+    deliveries = await apiGet();
+    document.getElementById('setupBanner').style.display = 'none';
+    renderTable(); updateStats();
+  } catch(e) {
+    document.getElementById('setupBanner').style.display = 'block';
+    showToast('Could not load data — check Supabase setup', 'error');
+  }
+  loading(false);
+}
+
+// ── MODAL ────────────────────────────────────────────────────────
+function openModal(id) {
+  editId = id || null;
+  document.getElementById('modalTitle').textContent = id ? 'Edit Delivery' : 'Add New Delivery';
+  if (id) {
+    const d = deliveries.find(x => x.id === id);
+    document.getElementById('f-name').value = d.name || '';
+    document.getElementById('f-phone').value = d.phone || '';
+    document.getElementById('f-address').value = d.address || '';
+    document.getElementById('f-time').value = d.time_window || '';
+    document.getElementById('f-driver').value = d.driver || '';
+    document.getElementById('f-label').value = d.label || 'regular';
+    document.getElementById('f-status').value = d.status || 'pending';
+    document.getElementById('f-notes').value = d.notes || '';
+  } else {
+    ['f-name','f-phone','f-address','f-time','f-driver','f-notes'].forEach(fieldId => document.getElementById(fieldId).value = '');
+    document.getElementById('f-label').value = 'regular';
+    document.getElementById('f-status').value = 'pending';
+  }
+  document.getElementById('modalOverlay').classList.add('open');
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
+
+async function saveDelivery() {
+  const name = document.getElementById('f-name').value.trim();
+  if (!name) { showToast('Please enter patient name', 'error'); return; }
+
+  const data = {
+    name,
+    phone: document.getElementById('f-phone').value.trim(),
+    address: document.getElementById('f-address').value.trim(),
+    time_window: document.getElementById('f-time').value.trim(),
+    driver: document.getElementById('f-driver').value.trim(),
+    label: document.getElementById('f-label').value,
+    status: document.getElementById('f-status').value,
+    notes: document.getElementById('f-notes').value.trim(),
+  };
+
+  const btn = document.getElementById('saveBtn');
+  btn.disabled = true; btn.textContent = 'Saving...';
+  loading(true);
+
+  try {
+    if (editId) {
+      const updated = await apiUpdate(editId, data);
+      deliveries = deliveries.map(x => x.id === editId ? (updated[0] || {...x,...data}) : x);
+      showToast('✅ Delivery updated!');
+    } else {
+      const created = await apiInsert(data);
+      if (created && created[0]) deliveries.push(created[0]);
+      showToast('✅ Delivery added!');
+    }
+    closeModal(); renderTable(); updateStats();
+  } catch(e) {
+    showToast('Error saving — check connection', 'error');
+  }
+
+  btn.disabled = false; btn.textContent = 'Save Delivery';
+  loading(false);
+}
+
+async function deleteDelivery(id) {
+  if (!confirm('Delete this delivery?')) return;
+  loading(true);
+  try {
+    await apiDelete(id);
+    deliveries = deliveries.filter(x => x.id !== id);
+    renderTable(); updateStats();
+    showToast('🗑 Delivery deleted');
+  } catch(e) {
+    showToast('Error deleting', 'error');
+  }
+  loading(false);
+}
+
+async function statusNext(id) {
+  const order = ['pending','out','delivered'];
+  const d = deliveries.find(x => x.id === id);
+  const idx = order.indexOf(d.status);
+  if (idx >= order.length - 1) return;
+  const newStatus = order[idx + 1];
+  loading(true);
+  try {
+    await apiUpdate(id, { status: newStatus });
+    d.status = newStatus;
+    renderTable(); updateStats();
+    showToast(`Status → ${newStatus}`);
+  } catch(e) {
+    showToast('Error updating status', 'error');
+  }
+  loading(false);
+}
+// ────────────────────────────────────────────────────────────────
+
+function filterStatus(status, el) {
+  currentStatusFilter = status; currentLabelFilter = null;
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active'); renderTable();
+}
+
+function filterLabel(label, el) {
+  currentLabelFilter = label; currentStatusFilter = 'all';
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  el.classList.add('active'); renderTable();
+}
+
+function getFiltered() {
+  let list = [...deliveries];
+  const q = document.getElementById('searchInput').value.toLowerCase();
+  if (q) list = list.filter(d => (d.name||'').toLowerCase().includes(q) || (d.address||'').toLowerCase().includes(q) || (d.phone||'').includes(q));
+  if (currentStatusFilter !== 'all') list = list.filter(d => d.status === currentStatusFilter);
+  if (currentLabelFilter) list = list.filter(d => d.label === currentLabelFilter);
+  return list;
+}
+
+const statusMap = {
+  pending: '<span class="badge pending"><span class="badge-dot"></span>Pending</span>',
+  out: '<span class="badge out"><span class="badge-dot"></span>Out for Delivery</span>',
+  delivered: '<span class="badge delivered"><span class="badge-dot"></span>Delivered</span>',
+  failed: '<span class="badge failed"><span class="badge-dot"></span>Failed</span>',
+};
+const labelMap = {
+  urgent: '<span class="label urgent">🔴 Urgent</span>',
+  controlled: '<span class="label controlled">🔵 Controlled</span>',
+  refrig: '<span class="label refrig">❄ Refrigerated</span>',
+  regular: '<span class="label regular">⚪ Regular</span>',
+};
+
+function renderTable() {
+  const list = getFiltered();
+  const tbody = document.getElementById('tableBody');
+  document.getElementById('emptyState').style.display = list.length ? 'none' : 'block';
+  document.getElementById('tableCount').textContent = list.length + ' orders shown';
+  tbody.innerHTML = list.map((d, i) => `
+    <tr>
+      <td style="font-family:var(--mono);color:var(--muted);font-size:0.75rem">${String(i+1).padStart(2,'0')}</td>
+      <td>
+        <div class="patient-name">${d.name || '—'}</div>
+        <div class="patient-phone">${d.phone || '—'}</div>
+      </td>
+      <td style="font-size:0.8rem;color:var(--text2);max-width:160px">${d.address || '—'}${d.notes ? `<div style="color:var(--muted);font-size:0.72rem;margin-top:2px">📝 ${d.notes}</div>` : ''}</td>
+      <td style="font-family:var(--mono);font-size:0.8rem">${d.time_window || '—'}</td>
+      <td>${labelMap[d.label] || ''}</td>
+      <td>${statusMap[d.status] || ''}</td>
+      <td style="font-size:0.82rem">${d.driver || '—'}</td>
+      <td>
+        <button class="act-btn" onclick="statusNext('${d.id}')">▶ Next</button>
+        <button class="act-btn wa" onclick="openWA('${d.id}')">WA</button>
+        <button class="act-btn" onclick="openModal('${d.id}')">✏</button>
+        <button class="act-btn del" onclick="deleteDelivery('${d.id}')">✕</button>
+      </td>
+    </tr>
+  `).join('');
+}
+
+function updateStats() {
+  const total = deliveries.length;
+  const pending = deliveries.filter(d=>d.status==='pending').length;
+  const out = deliveries.filter(d=>d.status==='out').length;
+  const done = deliveries.filter(d=>d.status==='delivered').length;
+  const failed = deliveries.filter(d=>d.status==='failed').length;
+  document.getElementById('s-total').textContent = total;
+  document.getElementById('s-pending').textContent = pending;
+  document.getElementById('s-out').textContent = out;
+  document.getElementById('s-done').textContent = done;
+  document.getElementById('cnt-all').textContent = total;
+  document.getElementById('cnt-pending').textContent = pending;
+  document.getElementById('cnt-out').textContent = out;
+  document.getElementById('cnt-delivered').textContent = done;
+  document.getElementById('cnt-failed').textContent = failed;
+}
+
+// WhatsApp
+let waCurrentPhone = '', waCurrentMsg = '';
+function openWA(id) {
+  const d = deliveries.find(x => x.id === id);
+  const msgs = {
+    pending: `Hello ${d.name} 👋\n\nThis is your pharmacy. Your medication order is confirmed and will be delivered today.\n\n🕐 Time window: ${d.time_window || 'To be confirmed'}\n📍 Address: ${d.address}\n\nOur driver will contact you before arrival. Please have your ID ready.\n\nThank you! 💊`,
+    out: `Hello ${d.name} 👋\n\n🚗 Your delivery is ON THE WAY!\n\nExpected arrival: ${d.time_window || 'Shortly'}\nDriver: ${d.driver || 'Our team'}\n\nPlease make sure someone is available to receive the package.\n\nContact us if you have any questions.`,
+    delivered: `Hello ${d.name} 👋\n\n✅ Your medication has been successfully delivered!\n\nWe hope everything is in order. Please contact us if you have any questions about your medication.\n\nStay well! 💊`,
+    failed: `Hello ${d.name} 👋\n\n⚠️ We were unable to complete your delivery today.\n\nOur driver visited ${d.address} but couldn't reach you.\n\nPlease contact us to reschedule your delivery at your convenience.`
+  };
+  waCurrentMsg = msgs[d.status] || msgs.pending;
+  waCurrentPhone = (d.phone || '').replace(/\D/g,'');
+  document.getElementById('waPatientName').textContent = `For: ${d.name} · ${d.phone}`;
+  document.getElementById('waMessage').textContent = waCurrentMsg;
+  document.getElementById('waOverlay').classList.add('open');
+}
+function copyWA() {
+  navigator.clipboard.writeText(waCurrentMsg).then(() => {
+    window.open(`https://wa.me/${waCurrentPhone}?text=${encodeURIComponent(waCurrentMsg)}`, '_blank');
+  });
+}
+function closeWA() { document.getElementById('waOverlay').classList.remove('open'); }
+
+function exportCSV() {
+  const list = getFiltered();
+  const headers = ['Name','Phone','Address','Time','Driver','Label','Status','Notes'];
+  const rows = list.map(d => [d.name,d.phone,d.address,d.time_window,d.driver,d.label,d.status,d.notes].map(v=>`"${(v||'').replace(/"/g,'""')}"`).join(','));
+  const csv = [headers.join(','), ...rows].join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download = `deliveries-${new Date().toISOString().slice(0,10)}.csv`;
+  a.click();
+}
+
+// Close modals on overlay click
+document.getElementById('modalOverlay').addEventListener('click', function(e) { if (e.target===this) closeModal(); });
+document.getElementById('waOverlay').addEventListener('click', function(e) { if (e.target===this) closeWA(); });
+
+// Auto-refresh every 30 seconds
+setInterval(loadDeliveries, 30000);
+
+// Init
+loadDeliveries();
+</script>
+</body>
+</html>
